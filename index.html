@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Copyright (C) 2026 OhMyCPU contributors -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=400, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>CPU 占用率</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 400px;
+      height: 100px;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #cpu {
+      display: inline-block;
+      color: #fff;
+      background: transparent;
+      font-family: inherit;
+      font-size: 70px;
+      font-weight: 300;
+      line-height: 1;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transform-origin: left center;
+      will-change: transform;
+    }
+  </style>
+</head>
+<body>
+  <span id="cpu" role="status" aria-live="polite" aria-label="CPU 使用率">CPU：0%</span>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var cpuEl = document.getElementById("cpu");
+      var WIDGET_WIDTH = 400;
+      var POLL_INTERVAL = 500;
+      var apiUrl = location.protocol === "file:"
+        ? "http://127.0.0.2:8765/api/cpu"
+        : "/api/cpu";
+
+      // Keep the exact 70px font size, but shrink horizontally when the text
+      // would otherwise be clipped by the 400px-wide widget.
+      function render(value) {
+        cpuEl.textContent = "CPU：" + value + "%";
+        cpuEl.style.transform = "none";
+        var naturalWidth = cpuEl.getBoundingClientRect().width;
+        var scale = naturalWidth > WIDGET_WIDTH ? WIDGET_WIDTH / naturalWidth : 1;
+        cpuEl.style.transform = "scaleX(" + scale.toFixed(5) + ")";
+        document.title = "CPU " + value + "%";
+      }
+
+      function poll() {
+        var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timeoutId = controller
+          ? setTimeout(function () { controller.abort(); }, 1500)
+          : null;
+
+        fetch(apiUrl + "?t=" + Date.now(), {
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined
+        })
+          .then(function (response) {
+            if (!response.ok) {
+              throw new Error("HTTP " + response.status);
+            }
+            return response.json();
+          })
+          .then(function (data) {
+            var value = Number(data.usage);
+            if (!isFinite(value)) {
+              throw new Error("Invalid CPU value");
+            }
+            value = Math.max(0, Math.min(100, Math.round(value)));
+            render(value);
+          })
+          .catch(function () {
+            render("--");
+          })
+          .then(function () {
+            if (timeoutId !== null) {
+              clearTimeout(timeoutId);
+            }
+            setTimeout(poll, POLL_INTERVAL);
+          });
+      }
+
+      poll();
+    }());
+  </script>
+</body>
+</html>
